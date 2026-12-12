@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask My Repos — Crazy Concepts #1</title>
+<meta name="description" content="Extractive retrieval over Geltrax69's public GitHub repos: hybrid BM25 + TF-IDF search with citations to exact lines. No generated answers — you read the source.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a1d21'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='20' fill='%239fd8b4' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <p class="eyebrow">Crazy Concepts #1</p>
+    <h1>Ask My Repos</h1>
+    <p class="lede">
+      Search across <strong>Geltrax69</strong>&rsquo;s public GitHub repos and get the
+      actual source back — ranked chunks of code and docs, each cited to exact lines.
+      This is extractive retrieval (BM25&nbsp;+&nbsp;TF&#8209;IDF), not a chatbot:
+      nothing is generated, so nothing is made up.
+    </p>
+    <dl class="stats" id="stats" aria-label="Corpus statistics">
+      <div><dt>Repos</dt><dd id="stat-repos">–</dd></div>
+      <div><dt>Files</dt><dd id="stat-files">–</dd></div>
+      <div><dt>Chunks</dt><dd id="stat-chunks">–</dd></div>
+      <div><dt>Index built</dt><dd id="stat-generated">–</dd></div>
+    </dl>
+  </div>
+</header>
+
+<div class="wrap">
+  <p class="sample-notice" id="sample-notice" hidden>
+    <strong>Sample index.</strong> <code>../data/index.json</code> was not found, so this page is
+    running on the small hand-made fixture in <code>web/sample-index.json</code> (3 clearly-labelled
+    sample repos). Search and ranking work exactly as they will on the real index; citation links
+    are illustrative and will not resolve.
+  </p>
+
+  <main>
+    <form id="search-form" role="search">
+      <label for="q">Ask a question about the repos</label>
+      <div class="search-row">
+        <input id="q" name="q" type="search" autocomplete="off" autofocus
+               placeholder="e.g. How does the campfire cooking simulation work?  ( press / to focus )">
+        <button type="submit" id="search-btn">Search</button>
+      </div>
+    </form>
+
+    <div class="chips" aria-label="Example questions">
+      <span class="chips-label">Try:</span>
+      <button type="button" class="chip">How does the campfire cooking simulation work?</button>
+      <button type="button" class="chip">Which repos use Flutter?</button>
+      <button type="button" class="chip">How is the wallpaper app built?</button>
+      <button type="button" class="chip">What does the email threat platform detect?</button>
+    </div>
+
+    <div class="controls">
+      <label class="toggle">
+        <input type="checkbox" id="breakdown-toggle">
+        Show score breakdown (BM25 vs TF&#8209;IDF)
+      </label>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </div>
+
+    <section id="results" aria-label="Search results"></section>
+
+    <details class="how">
+      <summary>How the ranking works</summary>
+      <div class="how-body">
+        <p>
+          Every repo file is split into chunks (with repo, path and line range) and indexed
+          offline into <code>data/index.json</code>. Your query is tokenised exactly like the
+          corpus — lowercased, split on non-word characters, <code>snake_case</code> and
+          <code>camelCase</code> identifiers also split into sub-tokens, stopwords dropped —
+          then scored two ways:
+        </p>
+        <ul>
+          <li><strong>BM25</strong> (k1&nbsp;=&nbsp;1.5, b&nbsp;=&nbsp;0.75) rewards chunks where your
+              terms appear often, discounted by chunk length and by how common each term is
+              across the corpus.</li>
+          <li><strong>TF&#8209;IDF cosine</strong> compares the query vector with each chunk vector,
+              rewarding chunks whose overall term mix points the same way as the question.</li>
+        </ul>
+        <p>
+          Combined score&nbsp;=&nbsp;0.6&nbsp;×&nbsp;(BM25&nbsp;/&nbsp;best BM25 in the result set)
+          +&nbsp;0.4&nbsp;×&nbsp;cosine. Because the BM25 part is normalised, the top hit always
+          scores at least 0.6 — so confidence is judged on absolute signals instead: a result set
+          is flagged <em>low confidence</em> when the best TF&#8209;IDF cosine is below 0.10 or the
+          top chunk contains fewer than half of your distinct query terms. In that case the page
+          says so plainly and labels the closest matches as weak rather than pretending.
+        </p>
+        <p>
+          Limits, honestly: this is keyword retrieval, not understanding. Synonyms it has never
+          seen will miss, and a chunk can rank highly for mentioning your words without answering
+          your question. That is why every result links to the exact lines on GitHub — check the
+          source.
+        </p>
+      </div>
+    </details>
+  </main>
+
+  <footer>
+    <p>
+      Ask My Repos · Crazy Concepts #1 · vanilla HTML/CSS/JS, no framework, no build step,
+      no network calls beyond the index file. Index schema v1.
+    </p>
+  </footer>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
