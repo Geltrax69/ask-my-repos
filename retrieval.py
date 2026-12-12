@@ -37,9 +37,11 @@ result's combined score is always at least ``w_bm25`` whenever *anything*
 matches -- a threshold on the combined score alone can therefore never
 detect a weak match. So an answer is only treated as confident when the best
 combined score is at least ``LOW_CONFIDENCE_THRESHOLD`` (0.15) **and** the
-best TF-IDF cosine clears an absolute floor, ``MIN_COSINE`` (0.04). The
-cosine floor is what actually separates "one incidental word in a long
-chunk" from a chunk that is genuinely about the question. Below that, the
+best TF-IDF cosine clears an absolute floor, ``MIN_COSINE`` (0.10), and
+the top chunk covers at least ``MIN_COVERAGE`` (half) of the distinct
+query terms. The cosine floor and coverage gate are what actually separate
+"one incidental word in a long chunk" from a chunk that is genuinely about
+the question; both constants match the web UI exactly. Below that, the
 answer says plainly that the repos don't seem to cover it. Nothing is ever
 fabricated: answers are extractive excerpts of real chunks, with citations.
 """
@@ -65,6 +67,7 @@ __all__ = [
     "format_answer",
     "LOW_CONFIDENCE_THRESHOLD",
     "MIN_COSINE",
+    "MIN_COVERAGE",
     "DEFAULT_W_BM25",
     "DEFAULT_W_TFIDF",
 ]
@@ -85,7 +88,8 @@ STOPWORDS = frozenset(
 DEFAULT_W_BM25 = 0.6
 DEFAULT_W_TFIDF = 0.4
 LOW_CONFIDENCE_THRESHOLD = 0.15
-MIN_COSINE = 0.04
+MIN_COSINE = 0.10
+MIN_COVERAGE = 0.5
 
 _RAW_TOKEN = re.compile(r"[A-Za-z0-9_]+")
 # Camel-case / acronym / digit-run splitter for one underscore-free piece:
@@ -148,6 +152,7 @@ class Result:
     combined: float
     norm_bm25: float = 0.0  # bm25 / max bm25 in the result set
     matched_terms: tuple[str, ...] = field(default_factory=tuple)
+    query_term_count: int = 0  # distinct query terms (for coverage gate)
 
     @property
     def repo(self) -> str:
@@ -314,6 +319,7 @@ class Retriever:
                     tfidf=self.tfidf_cosine(query_terms, chunk, pos),
                     combined=0.0,
                     matched_terms=matched,
+                    query_term_count=len(query_terms),
                 )
             )
         max_bm25 = max((r.bm25 for r in scored), default=0.0)
@@ -343,7 +349,15 @@ def is_low_confidence(results: list[Result]) -> bool:
     if not results:
         return True
     best = results[0]
-    return best.combined < LOW_CONFIDENCE_THRESHOLD or best.tfidf < MIN_COSINE
+    coverage = (
+        len(best.matched_terms) / best.query_term_count
+        if best.query_term_count else 1.0
+    )
+    return (
+        best.combined < LOW_CONFIDENCE_THRESHOLD
+        or best.tfidf < MIN_COSINE
+        or coverage < MIN_COVERAGE
+    )
 
 
 def _excerpt(result: Result, max_lines: int = 8, max_chars: int = 700) -> str:

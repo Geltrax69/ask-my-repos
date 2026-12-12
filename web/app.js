@@ -17,8 +17,9 @@
  *     are dropped.
  *   - BM25 with k1 = 1.5, b = 0.75,
  *       idf(t) = ln(1 + (N - df + 0.5) / (df + 0.5))
- *   - TF-IDF cosine with idf(t) = ln(1 + N / df), document norms computed
- *     over each chunk's full term vector.
+ *   - TF-IDF cosine with sublinear tf (1 + ln tf) on both sides and
+ *     idf(t) = ln((1 + N) / (1 + df)) + 1, document norms computed over
+ *     each chunk's full term vector (identical to retrieval.py).
  *   - combined = 0.6 * (bm25 / max bm25 in result set) + 0.4 * cosine.
  *
  * Low confidence: because the BM25 part is normalised by the best hit, the
@@ -26,7 +27,8 @@
  * meaningless. Confidence is judged on absolute signals instead — the set
  * is flagged low-confidence when the best cosine < 0.10 OR the top chunk
  * contains fewer than half of the distinct query terms. Closest matches
- * are still shown, labelled weak. (Same spirit as the Python side.)
+ * are still shown, labelled weak. (Constants identical to retrieval.py:
+ * MIN_COSINE = 0.10, MIN_COVERAGE = 0.5.)
  */
 
 const INDEX_URL = "../data/index.json";
@@ -156,7 +158,7 @@ function prepareIndex(data) {
     for (const term in chunk.tf) {
       const df = data.df[term] || 0;
       if (df === 0) continue;
-      const w = chunk.tf[term] * Math.log(1 + n / df);
+      const w = (1 + Math.log(chunk.tf[term])) * (Math.log((1 + n) / (1 + df)) + 1);
       sum += w * w;
     }
     return Math.sqrt(sum);
@@ -240,13 +242,13 @@ function search(query) {
       term,
       df,
       bm25Idf: df ? Math.log(1 + (n - df + 0.5) / (df + 0.5)) : 0,
-      tfidfIdf: df ? Math.log(1 + n / df) : 0,
+      tfidfIdf: df ? Math.log((1 + n) / (1 + df)) + 1 : 0,
       qWeight: 0, // filled below
     };
   });
   let qNormSq = 0;
   for (const info of termInfo) {
-    info.qWeight = qtf.get(info.term) * info.tfidfIdf;
+    info.qWeight = (1 + Math.log(qtf.get(info.term))) * info.tfidfIdf;
     qNormSq += info.qWeight * info.qWeight;
   }
   const qNorm = Math.sqrt(qNormSq);
@@ -263,7 +265,7 @@ function search(query) {
       matched.push(info.term);
       bm25 += info.bm25Idf *
         (tf * (K1 + 1)) / (tf + K1 * (1 - B + B * (chunk.len / avgLen)));
-      dot += info.qWeight * tf * info.tfidfIdf;
+      dot += info.qWeight * (1 + Math.log(tf)) * info.tfidfIdf;
     }
     if (matched.length === 0) continue;
     const cosine = qNorm > 0 && docNorms[i] > 0 ? dot / (qNorm * docNorms[i]) : 0;
